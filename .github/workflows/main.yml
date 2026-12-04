@@ -1,3 +1,4 @@
+
 name: Generate Wayland Protocols
 
 on:
@@ -22,7 +23,7 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install wayland-scanner
+      - name: Install Wayland protocol tools
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -32,19 +33,83 @@ jobs:
       - name: Create output directory
         run: mkdir -p src/protocol
 
-      - name: Generate all protocols
+      - name: Generate standard protocols
         shell: bash
         run: |
+          set -euo pipefail
+
+          pkgdatadir="$(pkg-config --variable=pkgdatadir wayland-protocols)"
+
+          generate_protocol() {
+              local xml="$1"
+              local name="$2"
+
+              echo "Generating standard protocol: $name"
+
+              wayland-scanner server-header \
+                  "$xml" \
+                  "src/protocol/${name}-server-protocol.h"
+
+              wayland-scanner private-code \
+                  "$xml" \
+                  "src/protocol/${name}-protocol.c"
+          }
+
+          generate_protocol \
+              "$pkgdatadir/stable/xdg-shell/xdg-shell.xml" \
+              "xdg-shell"
+
+          generate_protocol \
+              "$pkgdatadir/stable/linux-dmabuf/linux-dmabuf-v1.xml" \
+              "linux-dmabuf-v1"
+
+          generate_protocol \
+              "$pkgdatadir/staging/single-pixel-buffer/single-pixel-buffer-v1.xml" \
+              "single-pixel-buffer-v1"
+
+          generate_protocol \
+              "$pkgdatadir/stable/viewporter/viewporter.xml" \
+              "viewporter"
+
+          generate_protocol \
+              "$pkgdatadir/unstable/pointer-constraints/pointer-constraints-unstable-v1.xml" \
+              "pointer-constraints"
+
+          generate_protocol \
+              "$pkgdatadir/stable/presentation-time/presentation-time.xml" \
+              "presentation-time"
+
+          generate_protocol \
+              "$pkgdatadir/unstable/xdg-output/xdg-output-unstable-v1.xml" \
+              "xdg-output-unstable-v1"
+
+          generate_protocol \
+              "$pkgdatadir/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml" \
+              "xdg-decoration-unstable-v1"
+
+          generate_protocol \
+              "$pkgdatadir/staging/fractional-scale/fractional-scale-v1.xml" \
+              "fractional-scale-v1"
+
+          generate_protocol \
+              "$pkgdatadir/unstable/relative-pointer/relative-pointer-unstable-v1.xml" \
+              "relative-pointer-unstable-v1"
+
+          generate_protocol \
+              "$pkgdatadir/unstable/linux-explicit-synchronization/linux-explicit-synchronization-unstable-v1.xml" \
+              "linux-explicit-synchronization-unstable-v1"
+
+      - name: Generate custom protocols
+        shell: bash
+        run: |
+          set -euo pipefail
+
           shopt -s nullglob
 
           for xml in protocols/*.xml; do
               name=$(basename "$xml" .xml)
 
-              echo "Generating $name"
-
-              wayland-scanner client-header \
-                  "$xml" \
-                  "src/protocol/${name}-client-protocol.h"
+              echo "Generating custom protocol: $name"
 
               wayland-scanner server-header \
                   "$xml" \
@@ -59,7 +124,8 @@ jobs:
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add src/protocol
 

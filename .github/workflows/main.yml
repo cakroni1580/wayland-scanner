@@ -35,15 +35,23 @@ jobs:
         run: |
           set -euo pipefail
 
-          mkdir -p src/include/wayland
+          mkdir -p src/include
 
-          WAYLAND_INCLUDE="$(pkg-config --variable=includedir wayland-server)/wayland"
+          # Get the actual header paths installed by libwayland-dev.
+          dpkg -L libwayland-dev |
+            grep -E '^/usr/include/wayland/.*\.h$' |
+            while IFS= read -r header; do
+                relative_path="${header#/usr/include/}"
+                destination="src/include/${relative_path}"
 
-          cp -a "$WAYLAND_INCLUDE/." src/include/wayland/
+                mkdir -p "$(dirname "$destination")"
+                cp -f "$header" "$destination"
+            done
 
+          # Verify the core server header exists.
           test -f src/include/wayland/wayland-server-core.h
 
-          echo "Exported Wayland server headers:"
+          echo "Exported Wayland headers:"
           find src/include/wayland -maxdepth 1 -type f -printf '%f\n'
 
       - name: Create output directory

@@ -30,27 +30,21 @@ jobs:
             libwayland-dev \
             wayland-protocols
 
-      - name: Export Wayland Server headers
+      - name: Export Wayland server headers
         shell: bash
         run: |
           set -euo pipefail
 
-          mkdir -p src/include
+          mkdir -p src/include/wayland
 
-          for header in \
-              wayland-server-core.h \
-              wayland-server.h \
-              wayland-server-protocol.h \
-              wayland-util.h \
-              wayland-version.h
-          do
-              install -m 0644 \
-                  "/usr/include/${header}" \
-                  "src/include/${header}"
-          done
+          WAYLAND_INCLUDE="$(pkg-config --variable=includedir wayland-server)/wayland"
 
-          echo "Exported Wayland Server development headers:"
-          ls -lh src/include/
+          cp -a "$WAYLAND_INCLUDE/." src/include/wayland/
+
+          test -f src/include/wayland/wayland-server-core.h
+
+          echo "Exported Wayland server headers:"
+          find src/include/wayland -maxdepth 1 -type f -printf '%f\n'
 
       - name: Create output directory
         run: mkdir -p src/protocol

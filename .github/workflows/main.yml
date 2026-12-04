@@ -164,16 +164,22 @@ jobs:
       - name: Commit and push
         shell: bash
         run: |
+          set -euo pipefail
+
           git config user.name "github-actions[bot]"
           git config user.email \
             "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add src/protocol
+          # Stage generated protocol sources and exported Wayland headers.
+          git add src/protocol src/include
+
+          echo "Staged generated files:"
+          git diff --cached --stat
 
           if git diff --cached --quiet; then
               echo "No generated changes."
               exit 0
           fi
 
-          git commit -m "Auto-generate Wayland protocols"
-          git push origin HEAD:${{ github.ref_name }}
+          git commit -m "Auto-generate Wayland protocols and headers"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

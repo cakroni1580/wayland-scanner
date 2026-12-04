@@ -37,38 +37,36 @@ jobs:
 
           mkdir -p src/include
 
-          # Resolve the actual core header installed by libwayland-dev.
-          CORE_HEADER="$(dpkg -L libwayland-dev |
-            grep -E '/wayland-server-core\.h$' |
-            head -n 1 || true)"
+          # Read actual development headers installed by libwayland-dev.
+          mapfile -t headers < <(
+              dpkg -L libwayland-dev |
+              grep -E '^/usr/include/.*\.h$' || true
+          )
 
-          if [ -z "$CORE_HEADER" ] || [ ! -f "$CORE_HEADER" ]; then
-              echo "::error::wayland-server-core.h not found in libwayland-dev"
-              echo "Installed Wayland development files:"
+          if [ "${#headers[@]}" -eq 0 ]; then
+              echo "::error::No Wayland development headers found"
               dpkg -L libwayland-dev
               exit 1
           fi
 
-          # Preserve the include-relative directory structure.
-          INCLUDE_ROOT="${CORE_HEADER%/wayland/wayland-server-core.h}"
-
-          echo "Detected include root: $INCLUDE_ROOT"
-
-          while IFS= read -r header; do
+          # Export headers while preserving their include-relative paths.
+          for header in "${headers[@]}"; do
               [ -f "$header" ] || continue
 
-              relative_path="${header#"$INCLUDE_ROOT"/}"
+              relative_path="${header#/usr/include/}"
               destination="src/include/$relative_path"
 
               mkdir -p "$(dirname "$destination")"
               cp -f "$header" "$destination"
-          done < <(
-              dpkg -L libwayland-dev |
-              grep -E "^${INCLUDE_ROOT//./\\.}/.*\.h$"
-          )
+          done
 
-          # Verify exported core header.
-          test -f src/include/wayland/wayland-server-core.h
+          # Verify required server header.
+          if [ ! -f src/include/wayland-server-core.h ] &&
+             [ ! -f src/include/wayland/wayland-server-core.h ]; then
+              echo "::error::wayland-server-core.h was not exported"
+              find src/include -type f | sort
+              exit 1
+          fi
 
           echo "Exported Wayland headers:"
           find src/include -type f | sort

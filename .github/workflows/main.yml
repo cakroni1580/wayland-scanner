@@ -37,22 +37,41 @@ jobs:
 
           mkdir -p src/include
 
-          # Get the actual header paths installed by libwayland-dev.
-          dpkg -L libwayland-dev |
-            grep -E '^/usr/include/wayland/.*\.h$' |
-            while IFS= read -r header; do
-                relative_path="${header#/usr/include/}"
-                destination="src/include/${relative_path}"
+          # Resolve the actual core header installed by libwayland-dev.
+          CORE_HEADER="$(dpkg -L libwayland-dev |
+            grep -E '/wayland-server-core\.h$' |
+            head -n 1 || true)"
 
-                mkdir -p "$(dirname "$destination")"
-                cp -f "$header" "$destination"
-            done
+          if [ -z "$CORE_HEADER" ] || [ ! -f "$CORE_HEADER" ]; then
+              echo "::error::wayland-server-core.h not found in libwayland-dev"
+              echo "Installed Wayland development files:"
+              dpkg -L libwayland-dev
+              exit 1
+          fi
 
-          # Verify the core server header exists.
+          # Preserve the include-relative directory structure.
+          INCLUDE_ROOT="${CORE_HEADER%/wayland/wayland-server-core.h}"
+
+          echo "Detected include root: $INCLUDE_ROOT"
+
+          while IFS= read -r header; do
+              [ -f "$header" ] || continue
+
+              relative_path="${header#"$INCLUDE_ROOT"/}"
+              destination="src/include/$relative_path"
+
+              mkdir -p "$(dirname "$destination")"
+              cp -f "$header" "$destination"
+          done < <(
+              dpkg -L libwayland-dev |
+              grep -E "^${INCLUDE_ROOT//./\\.}/.*\.h$"
+          )
+
+          # Verify exported core header.
           test -f src/include/wayland/wayland-server-core.h
 
           echo "Exported Wayland headers:"
-          find src/include/wayland -maxdepth 1 -type f -printf '%f\n'
+          find src/include -type f | sort
 
       - name: Create output directory
         run: mkdir -p src/protocol
